@@ -1,0 +1,15 @@
+./setting_apache.ps1 `
+    -Root "D:/web/web/hahaha_octane_codex/hahaha" `
+    -Public "public" `
+    -Port 8080
+	
+./setting_apache.ps1 `
+    -Root "D:/web/app/hahaha_base_frontend/project/app" `
+    -Public "D:/web/app/hahaha_base_frontend/public/app" `
+    -Port 8090
+	
+	
+	
+		
+	
+	
