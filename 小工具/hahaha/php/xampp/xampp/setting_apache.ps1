@@ -61,6 +61,15 @@ function Resolve-LogPath([string]$Path, [string]$DefaultName) {
 }
 $accessLogPath = Resolve-LogPath $AccessLog 'access.log'
 $errorLogPath = Resolve-LogPath $ErrorLog 'error.log'
+$rotate = (Join-Path $PSScriptRoot 'apache\bin\rotatelogs.exe').Replace('\','/')
+if (!(Test-Path -LiteralPath $rotate -PathType Leaf)) { throw "Missing $rotate." }
+if ($rotate -match '["\r\n]|\$\{') { throw 'Unsupported rotatelogs path.' }
+function Get-RotatedLogPattern([string]$Path) {
+    $extension = [IO.Path]::GetExtension($Path)
+    return $Path.Substring(0, $Path.Length - $extension.Length) + '-%Y-%m-%d' + $extension
+}
+$accessPattern = Get-RotatedLogPattern $accessLogPath
+$errorPattern = Get-RotatedLogPattern $errorLogPath
 
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $before = [IO.File]::ReadAllText($vhosts, $utf8)
@@ -79,8 +88,8 @@ $block = @"
 Listen 127.0.0.1:$Port
 <VirtualHost 127.0.0.1:$Port>
     ServerName 127.0.0.1
-    CustomLog "$accessLogPath" combined
-    ErrorLog "$errorLogPath"
+    CustomLog "|\`"$rotate\`" -l \`"$accessPattern\`" 86400" combined
+    ErrorLog "|\`"$rotate\`" -l \`"$errorPattern\`" 86400"
     DocumentRoot "$webRoot"
     <Directory "$webRoot">
         Options FollowSymLinks
@@ -125,4 +134,16 @@ if ($after -cne $before) {
 } else {
     Test-ApacheConfig
 }
+$cleanupScript = Join-Path $PSScriptRoot 'cleanup_apache_logs.ps1'
+$configPath = Join-Path $PSScriptRoot "apache-log-cleanup-$Port.json"
+@{ Paths = @($accessLogPath, $errorLogPath) } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+$taskName = "XAMPP-Apache-Log-Cleanup-$Port"
+$powerShellExe = Join-Path $PSHOME 'powershell.exe'
+if (!(Test-Path -LiteralPath $powerShellExe)) { $powerShellExe = (Get-Command powershell.exe -ErrorAction Stop).Source }
+$action = New-ScheduledTaskAction -Execute $powerShellExe -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$cleanupScript`" -ConfigPath `"$configPath`""
+$trigger = New-ScheduledTaskTrigger -Daily -At '00:05'
+$principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null
+& $cleanupScript -ConfigPath $configPath
+Write-Host "Daily log cleanup task: $taskName (runs while this Windows user is signed in)."
 Write-Host "Start or restart XAMPP Apache, then visit http://127.0.0.1:$Port/"

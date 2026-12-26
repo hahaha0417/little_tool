@@ -13,5 +13,12 @@
 	-AccessLog "D:/web/log_app/hahaha_base_frontend/access.log" `
     -ErrorLog "D:/web/log_app/hahaha_base_frontend/error.log"	
 		
+.\cleanup_apache_logs.ps1 -Directory "D:\web\log"
+.\cleanup_apache_logs.ps1 -Directory "D:\web\log_app"	
 	
-	
+排程名稱依連接埠區分，例如：
+- XAMPP-Apache-Log-Cleanup-8080
+- XAMPP-Apache-Log-Cleanup-8090
+可以按 Win + R，輸入 taskschd.msc，在「工作排程器程式庫」中查看。
+
+目前設定為執行設定指令的 Windows 使用者登入時才會執行。如果 00:05 沒有登入，當次排程不會執行；下次執行 setting_apache.ps1 時也會立即清理一次。
