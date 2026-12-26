@@ -22,3 +22,12 @@
 可以按 Win + R，輸入 taskschd.msc，在「工作排程器程式庫」中查看。
 
 目前設定為執行設定指令的 Windows 使用者登入時才會執行。如果 00:05 沒有登入，當次排程不會執行；下次執行 setting_apache.ps1 時也會立即清理一次。
+
+
+.\access_log.ps1 "D:\logs\access-2026-12-26.log"
+.\error_log.ps1 "D:\logs\error-2026-12-26.log"
+.\access_log.ps1 -Path "D:\logs\access-2026-12-26.log"
+.\error_log.ps1 -Path "D:\logs\error-2026-12-26.log"
+
+
+
