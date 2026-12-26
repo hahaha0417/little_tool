@@ -9,7 +9,9 @@ param(
     [string]$Public = 'public',
     [Parameter(Position=2)]
     [ValidateRange(1,65535)]
-    [int]$Port = 8080
+    [int]$Port = 8080,
+    [string]$AccessLog,
+    [string]$ErrorLog
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,14 +44,43 @@ if (!(Test-Path -LiteralPath "$root\vendor\autoload.php")) {
 $webRoot = $webRoot.Replace('\','/')
 if ($webRoot -match '["\r\n]|\$\{') { throw 'Unsupported Apache path.' }
 
+# Relative log paths are resolved from the Laravel project root.
+function Resolve-LogPath([string]$Path, [string]$DefaultName) {
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        $Path = Join-Path $PSScriptRoot "apache\logs\$DefaultName"
+    } else {
+        $Path = $Path.Trim('"')
+        if (![IO.Path]::IsPathRooted($Path)) { $Path = Join-Path $Root $Path }
+    }
+    $Path = [IO.Path]::GetFullPath($Path)
+    if ($Path -match '["\r\n]|\$\{') { throw 'Unsupported Apache log path.' }
+    if (Test-Path -LiteralPath $Path -PathType Container) { throw "Log path is a directory: $Path" }
+    $directory = Split-Path -Path $Path -Parent
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    return $Path.Replace('\','/')
+}
+$accessLogPath = Resolve-LogPath $AccessLog 'access.log'
+$errorLogPath = Resolve-LogPath $ErrorLog 'error.log'
+
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $before = [IO.File]::ReadAllText($vhosts, $utf8)
-$marker = '(?ms)^# BEGIN setting_apache Laravel\r?\n.*?^# END setting_apache Laravel(?=\r?$)'
+# Migrate the original unkeyed block so it can coexist with other ports.
+$legacyMarker = '(?ms)^# BEGIN setting_apache Laravel\r?\n(?<body>.*?)^# END setting_apache Laravel(?=\r?$)'
+$beforeForUpdate = [regex]::Replace($before, $legacyMarker, {
+    param($match)
+    $listen = [regex]::Match($match.Groups['body'].Value, '(?m)^Listen 127\.0\.0\.1:(\d+)\s*$')
+    if (!$listen.Success) { throw 'Cannot determine the port of the existing setting_apache block.' }
+    $oldPort = $listen.Groups[1].Value
+    return "# BEGIN setting_apache Laravel $oldPort`r`n$($match.Groups['body'].Value)# END setting_apache Laravel $oldPort"
+})
+$marker = "(?ms)^# BEGIN setting_apache Laravel $Port\r?\n.*?^# END setting_apache Laravel $Port(?=\r?`$)"
 $block = @"
-# BEGIN setting_apache Laravel
+# BEGIN setting_apache Laravel $Port
 Listen 127.0.0.1:$Port
 <VirtualHost 127.0.0.1:$Port>
     ServerName 127.0.0.1
+    CustomLog "$accessLogPath" combined
+    ErrorLog "$errorLogPath"
     DocumentRoot "$webRoot"
     <Directory "$webRoot">
         Options FollowSymLinks
@@ -58,13 +89,13 @@ Listen 127.0.0.1:$Port
         Require local
     </Directory>
 </VirtualHost>
-# END setting_apache Laravel
+# END setting_apache Laravel $Port
 "@
 $block = $block -replace '\r?\n', "`r`n"
-if ($before -match $marker) {
-    $after = $before -replace $marker, $block.Replace('$','$$')
+if ($beforeForUpdate -match $marker) {
+    $after = $beforeForUpdate -replace $marker, $block.Replace('$','$$')
 } else {
-    $after = $before + "`r`n" + $block + "`r`n"
+    $after = $beforeForUpdate + "`r`n" + $block + "`r`n"
 }
 
 # Apache writes some diagnostic output to stderr even on success.

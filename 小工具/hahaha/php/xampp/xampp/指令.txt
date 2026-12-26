@@ -1,15 +1,17 @@
 ./setting_apache.ps1 `
     -Root "D:/web/web/hahaha_octane_codex/hahaha" `
     -Public "public" `
-    -Port 8080
+    -Port 8080 `
+    -AccessLog "D:/web/log/hahaha_octane_codex/access.log" `
+    -ErrorLog "D:/web/log/hahaha_octane_codex/error.log"	
 	
-./setting_apache.ps1 `
+	
+.\setting_apache.ps1 `
     -Root "D:/web/app/hahaha_base_frontend/project/app" `
     -Public "D:/web/app/hahaha_base_frontend/public/app" `
-    -Port 8090
-	
-	
-	
+    -Port 8090 `
+	-AccessLog "D:/web/log_app/hahaha_base_frontend/access.log" `
+    -ErrorLog "D:/web/log_app/hahaha_base_frontend/error.log"	
 		
 	
 	
